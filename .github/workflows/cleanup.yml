@@ -1,0 +1,86 @@
+name: Repository cleanup
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  cleanup:
+    if: contains(github.event.head_commit.message || '', '[run cleanup]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Delete all existing releases and their tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          releases="$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | [.id, .tag_name] | @tsv')"
+
+          if [[ -z "$releases" ]]; then
+            echo "No releases found."
+          else
+            while IFS=$'\t' read -r release_id tag_name; do
+              [[ -z "$release_id" ]] && continue
+
+              echo "Deleting release $tag_name ($release_id)"
+              gh api --method DELETE "repos/$REPO/releases/$release_id"
+
+              if gh api --method DELETE "repos/$REPO/git/refs/tags/$tag_name" >/dev/null 2>&1; then
+                echo "Deleted tag $tag_name"
+              else
+                echo "Tag $tag_name was already absent."
+              fi
+            done <<< "$releases"
+          fi
+
+      - name: Delete completed workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          run_ids="$(
+            gh run list               --repo "$REPO"               --limit 1000               --status completed               --json databaseId               --jq ".[] | select(.databaseId != $CURRENT_RUN_ID) | .databaseId"
+          )"
+
+          if [[ -z "$run_ids" ]]; then
+            echo "No previous completed workflow runs to delete."
+          else
+            while read -r run_id; do
+              [[ -z "$run_id" ]] && continue
+              echo "Deleting workflow run $run_id"
+              gh run delete "$run_id" --repo "$REPO" || true
+            done <<< "$run_ids"
+          fi
+
+      - name: Remove cleanup workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git"
+
+          git rm .github/workflows/cleanup.yml
+          git commit -m "chore: remove cleanup workflow [skip release]"
+          git push origin main
+
