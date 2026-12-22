@@ -2,6 +2,11 @@
   "domain": "viomi_microwave",
   "name": "Viomi Microwave",
   "version": "4.3.0",
+  "documentation": "https://github.com/gfrantsau/viomi-microwave-local",
+  "issue_tracker": "https://github.com/gfrantsau/viomi-microwave-local/issues",
+  "codeowners": [
+    "@gfrantsau"
+  ],
   "config_flow": true,
   "integration_type": "device",
   "iot_class": "local_polling",
