@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Viomi Microwave",
+        "description": "Enter the microwave IP address and 32-character token.",
+        "data": {
+          "host": "IP address",
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to the device.",
+      "invalid_token": "Token must be 32 hexadecimal characters.",
+      "wrong_model": "The device is not viomi.microwave.v1."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "time_left": {
+        "name": "Time left"
+      },
+      "fault": {
+        "name": "Fault"
+      },
+      "door_state": {
+        "name": "Door state"
+      },
+      "turn_reminder": {
+        "name": "Turn reminder"
+      }
+    },
+    "select": {
+      "cook_mode": {
+        "name": "Cook mode"
+      },
+      "heat_level": {
+        "name": "Heat level"
+      },
+      "menu_order": {
+        "name": "Menu order"
+      }
+    },
+    "number": {
+      "target_time": {
+        "name": "Target time"
+      },
+      "cooking_weight": {
+        "name": "Cooking weight"
+      },
+      "target_cooking_measure": {
+        "name": "Target cooking measure"
+      }
+    },
+    "switch": {
+      "physical_controls_locked": {
+        "name": "Physical controls locked"
+      }
+    },
+    "button": {
+      "start_cook": {
+        "name": "Start cook"
+      },
+      "cancel_cooking": {
+        "name": "Cancel cooking"
+      },
+      "pause": {
+        "name": "Pause"
+      },
+      "resume_cook": {
+        "name": "Resume cook"
+      }
+    },
+    "event": {
+      "cooking_finished": {
+        "name": "Cooking finished"
+      }
+    }
+  }
+}
