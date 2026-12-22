@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    paths:
+      - custom_components/viomi_microwave/manifest.json
   workflow_dispatch:
 
 permissions:
@@ -15,7 +17,6 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[skip release]') && !contains(github.event.head_commit.message || '', '[run cleanup]'))
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -81,4 +82,7 @@ jobs:
             exit 0
           fi
 
-          gh release create "$TAG"             --title "Viomi Microwave $TAG"             --generate-notes             --target main
+          gh release create "$TAG" \
+            --title "Viomi Microwave $TAG" \
+            --generate-notes \
+            --target main
