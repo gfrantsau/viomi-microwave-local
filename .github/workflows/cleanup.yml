@@ -1,5 +1,7 @@
 name: Repository cleanup
 
+# One-time maintenance workflow. It removes legacy releases and completed runs.
+
 on:
   push:
     branches:
