@@ -11,27 +11,70 @@ permissions:
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message || '', '[skip release]')
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Read integration version
+      - name: Read and validate integration version
         id: version
         shell: bash
         run: |
+          set -euo pipefail
+
           version="$(jq -r '.version' custom_components/viomi_microwave/manifest.json)"
+
+          if [[ ! "$version" =~ ^0\.1\.[0-9]+$ ]]; then
+            echo "Invalid version: $version"
+            echo "Release versions must use the 0.1.x series."
+            exit 1
+          fi
+
+          patch="${version##*.}"
+
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "patch=$patch" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Validate release sequence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_PATCH: ${{ steps.version.outputs.patch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          latest_patch="$(
+            gh release list --limit 100 --json tagName --jq '.[].tagName' |
+              sed -nE 's/^v0\.1\.([0-9]+)$/\1/p' |
+              sort -n |
+              tail -1
+          )"
+
+          if [[ -n "$latest_patch" ]]; then
+            expected_patch=$((latest_patch + 1))
+
+            if [[ "$CURRENT_PATCH" -ne "$expected_patch" ]]; then
+              echo "Invalid release sequence: expected 0.1.$expected_patch, got 0.1.$CURRENT_PATCH"
+              exit 1
+            fi
+          elif [[ "$CURRENT_PATCH" -ne 0 ]]; then
+            echo "The first release must be 0.1.0, got 0.1.$CURRENT_PATCH"
+            exit 1
+          fi
 
       - name: Create release if missing
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
         run: |
+          set -euo pipefail
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
             exit 0
           fi
 
-          gh release create "$TAG"             --title "Viomi Microwave $TAG"             --generate-notes
+          gh release create "$TAG"             --title "Viomi Microwave $TAG"             --generate-notes             --target main
