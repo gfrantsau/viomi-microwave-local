@@ -9,9 +9,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message || '', '[skip release]')
+    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[skip release]') && !contains(github.event.head_commit.message || '', '[run cleanup]'))
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
