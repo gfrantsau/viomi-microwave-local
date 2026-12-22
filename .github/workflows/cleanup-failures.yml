@@ -1,0 +1,38 @@
+name: Cleanup failed Actions runs
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    if: contains(github.event.head_commit.message || '', '[cleanup failures]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete failed and cancelled workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          run_ids="$(
+            gh run list               --repo "$REPO"               --limit 1000               --status completed               --json databaseId,conclusion               --jq ".[] | select(.databaseId != $CURRENT_RUN_ID and .conclusion != \"success\") | .databaseId"
+          )"
+
+          if [[ -z "$run_ids" ]]; then
+            echo "No failed or cancelled workflow runs remain."
+            exit 0
+          fi
+
+          while read -r run_id; do
+            [[ -z "$run_id" ]] && continue
+            echo "Deleting failed workflow run $run_id"
+            gh run delete "$run_id" --repo "$REPO" || true
+          done <<< "$run_ids"
