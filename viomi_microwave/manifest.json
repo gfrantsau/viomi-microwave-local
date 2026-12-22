@@ -1,0 +1,14 @@
+{
+  "domain": "viomi_microwave",
+  "name": "Viomi Microwave",
+  "version": "4.3.0",
+  "config_flow": true,
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "requirements": [
+    "python-miio==0.5.12"
+  ],
+  "loggers": [
+    "miio"
+  ]
+}
