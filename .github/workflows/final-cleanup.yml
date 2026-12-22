@@ -1,0 +1,76 @@
+name: Final Actions cleanup
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  cleanup:
+    if: contains(github.event.head_commit.message || '', '[final cleanup]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel obsolete workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FINAL_SHA: ce623c92729c46d71902d48dce56ed91f857e24c
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          run_ids="$(
+            gh run list               --repo "$REPO"               --limit 1000               --json databaseId,status,headSha               --jq ".[] | select(.databaseId != $CURRENT_RUN_ID and .headSha != \"$FINAL_SHA\" and (.status == \"queued\" or .status == \"in_progress\" or .status == \"pending\")) | .databaseId"
+          )"
+
+          while read -r run_id; do
+            [[ -z "$run_id" ]] && continue
+            echo "Cancelling obsolete workflow run $run_id"
+            gh run cancel "$run_id" --repo "$REPO" || true
+          done <<< "$run_ids"
+
+      - name: Delete obsolete workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FINAL_SHA: ce623c92729c46d71902d48dce56ed91f857e24c
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for attempt in 1 2 3 4 5; do
+            run_ids="$(
+              gh run list                 --repo "$REPO"                 --limit 1000                 --json databaseId,status,headSha                 --jq ".[] | select(.databaseId != $CURRENT_RUN_ID and .headSha != \"$FINAL_SHA\" and .status == \"completed\") | .databaseId"
+            )"
+
+            if [[ -z "$run_ids" ]]; then
+              echo "No obsolete completed workflow runs remain."
+              break
+            fi
+
+            while read -r run_id; do
+              [[ -z "$run_id" ]] && continue
+              echo "Deleting obsolete workflow run $run_id"
+              gh run delete "$run_id" --repo "$REPO" || true
+            done <<< "$run_ids"
+
+            sleep 2
+          done
+
+      - name: Remove cleanup workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          file_sha="$(gh api "repos/$REPO/contents/.github/workflows/final-cleanup.yml?ref=main" --jq '.sha')"
+
+          gh api             --method DELETE             "repos/$REPO/contents/.github/workflows/final-cleanup.yml"             -f message="chore: remove final actions cleanup [skip release]"             -f sha="$file_sha"             -f branch="main"
