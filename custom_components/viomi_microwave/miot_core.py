@@ -31,12 +31,6 @@ class ViomiMiotCore:
         self.device = Device(host, token, lazy_discover=False)
         self.properties = properties
         self.actions = actions
-        self._property_by_iid = {
-            (spec.siid, spec.piid): spec.key for spec in properties.values()
-        }
-        self._property_by_did = {
-            spec.did: spec.key for spec in properties.values()
-        }
         self._io_lock = asyncio.Lock()
 
     @staticmethod
@@ -87,11 +81,7 @@ class ViomiMiotCore:
 
     def _read_batch_sync(self, batch: list[MiotPropertySpec]) -> dict[str, Any]:
         payload = [
-            {
-                "did": spec.did,
-                "siid": spec.siid,
-                "piid": spec.piid,
-            }
+            {"did": spec.did, "siid": spec.siid, "piid": spec.piid}
             for spec in batch
         ]
         response = self.device.send("get_properties", payload)

@@ -10,12 +10,15 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import ViomiEntity
+from .recipes import RECIPES
 from .spec import (
+    HEAT_LEVEL_OPTIONS,
     MODE_COMBO_1,
     MODE_COMBO_2,
     MODE_DEFROST_TIME,
     MODE_DEFROST_WEIGHT,
     MODE_MICROWAVE,
+    MODE_OPTIONS,
     MODE_RECIPE,
     MODE_ROAST,
 )
@@ -27,65 +30,27 @@ class ViomiSelectDescription(SelectEntityDescription):
     active_modes: tuple[int, ...] | None = None
 
 
+RECIPE_OPTIONS = {recipe.name: recipe.order for recipe in RECIPES}
+
 DESCRIPTIONS = [
     ViomiSelectDescription(
         key="cook_mode",
         translation_key="cook_mode",
-        options=[
-            "Recipe",
-            "Microwave",
-            "Roast",
-            "Combo 1",
-            "Combo 2",
-            "Defrost By Time",
-            "Defrost By Weight",
-        ],
-        value_map={
-            "Recipe": MODE_RECIPE,
-            "Microwave": MODE_MICROWAVE,
-            "Roast": MODE_ROAST,
-            "Combo 1": MODE_COMBO_1,
-            "Combo 2": MODE_COMBO_2,
-            "Defrost By Time": MODE_DEFROST_TIME,
-            "Defrost By Weight": MODE_DEFROST_WEIGHT,
-        },
+        options=list(MODE_OPTIONS),
+        value_map=MODE_OPTIONS,
     ),
     ViomiSelectDescription(
         key="heat_level",
         translation_key="heat_level",
-        options=["Low", "Medium Low", "Medium", "Medium High", "High"],
-        value_map={
-            "Low": 1,
-            "Medium Low": 2,
-            "Medium": 3,
-            "Medium High": 4,
-            "High": 5,
-        },
+        options=list(HEAT_LEVEL_OPTIONS),
+        value_map=HEAT_LEVEL_OPTIONS,
         active_modes=(MODE_MICROWAVE, MODE_COMBO_1, MODE_COMBO_2),
     ),
     ViomiSelectDescription(
         key="menu_order",
         translation_key="menu_order",
-        options=[
-            "Potato",
-            "Dough",
-            "Pizza",
-            "Popcorn",
-            "Vegetable",
-            "Beverage",
-            "Meat",
-            "Fish",
-        ],
-        value_map={
-            "Potato": 1,
-            "Dough": 2,
-            "Pizza": 3,
-            "Popcorn": 4,
-            "Vegetable": 5,
-            "Beverage": 6,
-            "Meat": 7,
-            "Fish": 8,
-        },
+        options=list(RECIPE_OPTIONS),
+        value_map=RECIPE_OPTIONS,
         active_modes=(MODE_RECIPE,),
     ),
 ]
@@ -103,11 +68,24 @@ async def async_setup_entry(
 
 
 class ViomiSelect(ViomiEntity, SelectEntity):
+    """MIoT enum property exposed as a Home Assistant select."""
+
     entity_description: ViomiSelectDescription
 
     def __init__(self, coordinator, description: ViomiSelectDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+
+        active_modes = self.entity_description.active_modes
+        if active_modes is None:
+            return True
+
+        return self.coordinator.value("cook_mode") in active_modes
 
     @property
     def current_option(self) -> str | None:
@@ -126,9 +104,10 @@ class ViomiSelect(ViomiEntity, SelectEntity):
         if option not in description.value_map:
             raise ServiceValidationError(f"Unsupported option: {option}")
 
-        if description.active_modes is not None:
+        active_modes = description.active_modes
+        if active_modes is not None:
             mode = self.coordinator.value("cook_mode")
-            if mode not in description.active_modes:
+            if mode not in active_modes:
                 raise ServiceValidationError(
                     f"{description.key} cannot be set in cook mode {mode}"
                 )

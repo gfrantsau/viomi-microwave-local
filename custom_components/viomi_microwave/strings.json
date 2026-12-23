@@ -39,10 +39,10 @@
         "name": "Cook mode"
       },
       "heat_level": {
-        "name": "Heat level"
+        "name": "Power level"
       },
       "menu_order": {
-        "name": "Menu order"
+        "name": "Recipe"
       }
     },
     "number": {
@@ -53,7 +53,7 @@
         "name": "Cooking weight"
       },
       "target_cooking_measure": {
-        "name": "Target cooking measure"
+        "name": "Beverage quantity"
       }
     },
     "switch": {

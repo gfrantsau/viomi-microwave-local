@@ -58,3 +58,29 @@ MODE_COMBO_1: Final = 3
 MODE_COMBO_2: Final = 4
 MODE_DEFROST_TIME: Final = 5
 MODE_DEFROST_WEIGHT: Final = 6
+
+MODE_OPTIONS: Final = {
+    "Recipe": MODE_RECIPE,
+    "Microwave": MODE_MICROWAVE,
+    "Roast": MODE_ROAST,
+    "Combo 1": MODE_COMBO_1,
+    "Combo 2": MODE_COMBO_2,
+    "Defrost By Time": MODE_DEFROST_TIME,
+    "Defrost By Weight": MODE_DEFROST_WEIGHT,
+}
+
+HEAT_LEVEL_OPTIONS: Final = {
+    "Low": 1,
+    "Medium Low": 2,
+    "Medium": 3,
+    "Medium High": 4,
+    "High": 5,
+}
+
+TIME_MIN_SECONDS: Final = 10
+TIME_MAX_SECONDS: Final = 3600
+TIME_STEP_SECONDS: Final = 1
+
+DEFROST_WEIGHT_MIN_G: Final = 100
+DEFROST_WEIGHT_MAX_G: Final = 1500
+DEFROST_WEIGHT_STEP_G: Final = 100

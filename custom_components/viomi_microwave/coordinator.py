@@ -69,7 +69,6 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ) from err
 
         self._consecutive_failures = 0
-
         data = dict(self.data or {})
         data.update(values)
         return data
@@ -82,11 +81,13 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ValueError(f"Unknown MIoT property: {name}")
 
         await self.core.async_set_property(name, value)
-        # Do not optimistically change coordinator.data. The device may accept
-        # the command but normalize, delay, or ignore the requested value.
         await self.async_request_refresh()
 
-    async def async_action(self, name: str, in_list: list[Any] | None = None) -> None:
+    async def async_action(
+        self,
+        name: str,
+        in_list: list[Any] | None = None,
+    ) -> None:
         if name not in ACTION_SPECS:
             raise ValueError(f"Unknown MIoT action: {name}")
 

@@ -31,21 +31,51 @@ Go to **Settings → Devices & services → Add Integration → Viomi Microwave*
 
 The integration verifies that the device model is `viomi.microwave.v1` before creating the config entry.
 
+## Supported cooking controls
+
+The integration mirrors the device's MIoT controls and applies the tighter ranges exposed by the official cooking UI.
+
+| Mode | Controls |
+| --- | --- |
+| Microwave | Power: 5 levels; time: 10–3600 s, 1 s step |
+| Defrost by weight | Weight: 100–1500 g, 100 g step |
+| Defrost by time | Time: 10–3600 s, 1 s step |
+| Roast | Time: 10–3600 s, 1 s step |
+| Combo 1 | Time: 10–3600 s, 1 s step |
+| Combo 2 | Time: 10–3600 s, 1 s step |
+
+### Auto programs
+
+| Recipe | Allowed value(s) |
+| --- | --- |
+| Potato | 250 g, 500 g, 750 g |
+| Pasta | 50 g, 100 g, 150 g |
+| Pizza | 200 g, 400 g |
+| Popcorn | 100 g |
+| Vegetable | 200 g, 400 g, 600 g |
+| Beverage | 1 cup, 2 cups, 3 cups |
+| Meat | 200 g, 400 g, 600 g |
+| Fish | 200 g, 400 g, 600 g |
+
+The former **Dough** program is exposed as **Pasta**, while keeping the device's MIoT menu-order value unchanged.
+
 ## Supported entities
 
 | Platform | Entities |
 | --- | --- |
 | Sensor | Status, Time left, Fault, Door state, Turn reminder |
-| Select | Cook mode, Heat level, Menu order |
-| Number | Target time, Cooking weight, Target cooking measure |
+| Select | Cook mode, Power level, Recipe |
+| Number | Target time, Cooking weight, Beverage quantity |
 | Switch | Physical controls locked |
 | Button | Start cook, Cancel cooking, Pause, Resume cook |
 | Event | Cooking finished |
 
+The numeric controls are mode-aware: unavailable controls are hidden for incompatible cook modes, recipe weight limits follow the selected auto program, and beverage quantity is limited to 1–3 cups.
+
 ## Requirements
 
 - Home Assistant 2026.12 or newer
-- `python-miio==0.5.12`
+- `python-miio>=0.5.12`
 - Local network access to the microwave
 
 ## Notes
