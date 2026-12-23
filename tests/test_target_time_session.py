@@ -39,3 +39,12 @@ def test_clear_ends_the_session() -> None:
     session.clear()
 
     assert session.value is None
+
+
+def test_pause_or_stop_can_end_the_session_without_reusing_the_baseline() -> None:
+    session = TargetTimeSession()
+    session.begin(30)
+
+    session.clear()
+
+    assert session.value is None

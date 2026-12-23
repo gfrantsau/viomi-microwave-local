@@ -129,7 +129,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if name not in ACTION_SPECS:
             raise ValueError(f"Unknown MIoT action: {name}")
 
-        if name == "start_cook":
+        if name in ("start_cook", "resume_cook"):
             self._target_time_session.begin(self.value("target_time"))
             try:
                 await self.core.async_action(name, in_list)
@@ -141,9 +141,8 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         await self.core.async_action(name, in_list)
 
-        if name == "pause":
-            await self._restore_target_time_session(finish=False)
-        elif name == "cancel_cooking":
+        if name in ("pause", "cancel_cooking"):
+            await self.async_request_refresh()
             await self._restore_target_time_session(finish=True)
 
         await self.async_request_refresh()
