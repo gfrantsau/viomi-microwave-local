@@ -44,7 +44,7 @@ ACTION_SPECS: Final = {
     "resume_cook": MiotActionSpec("resume_cook", 2, 4),
 }
 
-REQUIRED_PROPERTIES: Final = frozenset({"status", "cook_mode", "target_time"})
+REQUIRED_PROPERTIES: Final = frozenset({"status", "cook_mode", "target_time", "left_time", "door_state"})
 
 STATUS_IDLE: Final = 0
 STATUS_BUSY: Final = 1
