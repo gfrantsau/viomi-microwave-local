@@ -30,6 +30,7 @@ from .spec import (
 from .target_time_session import (
     DEFAULT_TARGET_TIME,
     resolve_target_time,
+    should_reset_target_time,
     target_time_matches,
 )
 
@@ -94,6 +95,11 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data.update(values)
 
         status = values.get("status")
+        door_state = values.get("door_state")
+
+        if should_reset_target_time(status, door_state):
+            self._target_time_reset_pending = True
+
         data["target_time"] = resolve_target_time(
             self._target_time_reset_pending,
             values.get("target_time"),
