@@ -54,6 +54,8 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ACTION_SPECS,
         )
         self._consecutive_failures = 0
+        self._target_time_reset_pending = False
+        self._target_time_reset_ready = False
         self._target_time_migration_pending = (
             entry.data.get(CONF_TARGET_TIME_MIGRATION) != TARGET_TIME_STATE_VERSION
         )
@@ -91,7 +93,22 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._consecutive_failures = 0
         data = dict(self.data or {})
         data.update(values)
-        data["target_time"] = normalize_target_time(values.get("target_time"))
+
+        status = values.get("status")
+        device_target_time = normalize_target_time(values.get("target_time"))
+
+        if self._target_time_reset_pending:
+            if status in (STATUS_IDLE, STATUS_COMPLETED):
+                self._target_time_reset_ready = True
+                data["target_time"] = DEFAULT_TARGET_TIME
+            elif self._target_time_reset_ready:
+                data["target_time"] = device_target_time
+                self._target_time_reset_pending = False
+                self._target_time_reset_ready = False
+            else:
+                data["target_time"] = DEFAULT_TARGET_TIME
+        else:
+            data["target_time"] = device_target_time
 
         status = values.get("status")
         if (
@@ -165,5 +182,6 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         await self.core.async_action(name, in_list)
         if name == "cancel_cooking":
-            await self.core.async_set_property("target_time", DEFAULT_TARGET_TIME)
+            self._target_time_reset_pending = True
+            self._target_time_reset_ready = False
         await self.async_request_refresh()
