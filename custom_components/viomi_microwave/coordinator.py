@@ -20,8 +20,10 @@ from .const import (
     UPDATE_INTERVAL_SECONDS,
 )
 from .miot_core import ViomiMiotCore
+from .pending_state import PendingPropertyState
 from .spec import (
     ACTION_SPECS,
+    DEFAULT_MODE_TARGET_TIMES,
     PROPERTY_SPECS,
     REQUIRED_PROPERTIES,
     STATUS_COMPLETED,
@@ -55,6 +57,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ACTION_SPECS,
         )
         self._consecutive_failures = 0
+        self._pending_properties = PendingPropertyState()
         self._target_time_reset_pending = False
         self._target_time_migration_pending = (
             entry.data.get(CONF_TARGET_TIME_MIGRATION) != TARGET_TIME_STATE_VERSION
@@ -99,6 +102,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if should_reset_target_time(status, door_state):
             self._target_time_reset_pending = True
+            self._pending_properties.clear("target_time")
 
         data["target_time"] = resolve_target_time(
             self._target_time_reset_pending,
@@ -109,7 +113,8 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             and self._target_time_migration_pending
         ):
             await self._migrate_legacy_target_time(data, values.get("target_time"))
-        return data
+
+        return self._pending_properties.resolve(data)
 
     def value(self, name: str) -> Any:
         return self.data_or_none.get(name) if self.data_or_none else None
@@ -155,6 +160,8 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if name == "target_time":
             self._target_time_reset_pending = False
 
+        published = {name: value}
+
         if name == "target_time" and self._target_time_migration_pending:
             self._target_time_migration_pending = False
             self.hass.config_entries.async_update_entry(
@@ -166,6 +173,31 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
 
         await self.core.async_set_property(name, value)
+
+        if name == "cook_mode":
+            default_target_time = DEFAULT_MODE_TARGET_TIMES.get(value)
+            if default_target_time is not None:
+                await self.core.async_set_property(
+                    "target_time",
+                    default_target_time,
+                )
+                self._target_time_reset_pending = False
+                self._target_time_migration_pending = False
+                published["target_time"] = default_target_time
+                self.hass.config_entries.async_update_entry(
+                    self._entry,
+                    data={
+                        **self._entry.data,
+                        CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
+                    },
+                )
+
+        for property_name, property_value in published.items():
+            self._pending_properties.set(property_name, property_value)
+
+        data = dict(self.data or {})
+        data.update(published)
+        self.async_set_updated_data(data)
         await self.async_request_refresh()
 
     async def async_action(
@@ -179,4 +211,8 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.core.async_action(name, in_list)
         if name == "cancel_cooking":
             self._target_time_reset_pending = True
+            self._pending_properties.clear("target_time")
+            data = dict(self.data or {})
+            data["target_time"] = DEFAULT_TARGET_TIME
+            self.async_set_updated_data(data)
         await self.async_request_refresh()
