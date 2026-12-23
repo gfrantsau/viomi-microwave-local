@@ -101,6 +101,10 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if status in (STATUS_IDLE, STATUS_COMPLETED):
                 self._target_time_reset_ready = True
                 data["target_time"] = DEFAULT_TARGET_TIME
+            elif device_target_time == DEFAULT_TARGET_TIME:
+                data["target_time"] = DEFAULT_TARGET_TIME
+                self._target_time_reset_pending = False
+                self._target_time_reset_ready = False
             elif self._target_time_reset_ready:
                 data["target_time"] = device_target_time
                 self._target_time_reset_pending = False
@@ -109,8 +113,6 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data["target_time"] = DEFAULT_TARGET_TIME
         else:
             data["target_time"] = device_target_time
-
-        status = values.get("status")
         if (
             status in (STATUS_IDLE, STATUS_COMPLETED)
             and self._target_time_migration_pending
@@ -158,6 +160,10 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_set_property(self, name: str, value: Any) -> None:
         if name not in PROPERTY_SPECS:
             raise ValueError(f"Unknown MIoT property: {name}")
+
+        if name == "target_time":
+            self._target_time_reset_pending = False
+            self._target_time_reset_ready = False
 
         if name == "target_time" and self._target_time_migration_pending:
             self._target_time_migration_pending = False
