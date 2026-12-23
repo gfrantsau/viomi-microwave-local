@@ -164,8 +164,4 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ValueError(f"Unknown MIoT action: {name}")
 
         await self.core.async_action(name, in_list)
-
-        if name in ("pause", "cancel_cooking"):
-            await self.core.async_set_property("target_time", DEFAULT_TARGET_TIME)
-
         await self.async_request_refresh()
