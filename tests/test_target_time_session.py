@@ -7,6 +7,7 @@ from target_time_session import (  # noqa: E402
     DEFAULT_TARGET_TIME,
     TargetTimeSession,
     normalize_target_time,
+    resolve_target_time,
     target_time_matches,
 )
 
@@ -97,3 +98,13 @@ def test_clear_clears_baseline_and_pending_restore() -> None:
     assert session.value is None
     assert session.pending_restore is None
     assert not session.active
+
+
+def test_reset_pending_holds_default_against_stale_device_target_time() -> None:
+    assert resolve_target_time(True, 45) == DEFAULT_TARGET_TIME
+    assert resolve_target_time(True, 90) == DEFAULT_TARGET_TIME
+
+
+def test_resolved_target_time_uses_device_value_without_reset_pending() -> None:
+    assert resolve_target_time(False, 45) == 45
+    assert resolve_target_time(False, 90) == 90
