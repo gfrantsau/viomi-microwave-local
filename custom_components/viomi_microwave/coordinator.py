@@ -29,7 +29,7 @@ from .spec import (
 )
 from .target_time_session import (
     DEFAULT_TARGET_TIME,
-    normalize_target_time,
+    resolve_target_time,
     target_time_matches,
 )
 
@@ -94,12 +94,10 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data.update(values)
 
         status = values.get("status")
-        device_target_time = normalize_target_time(values.get("target_time"))
-
-        if self._target_time_reset_pending:
-            data["target_time"] = DEFAULT_TARGET_TIME
-        else:
-            data["target_time"] = device_target_time
+        data["target_time"] = resolve_target_time(
+            self._target_time_reset_pending,
+            values.get("target_time"),
+        )
         if (
             status in (STATUS_IDLE, STATUS_COMPLETED)
             and self._target_time_migration_pending
@@ -150,7 +148,6 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if name == "target_time":
             self._target_time_reset_pending = False
-            self._target_time_reset_ready = False
 
         if name == "target_time" and self._target_time_migration_pending:
             self._target_time_migration_pending = False
