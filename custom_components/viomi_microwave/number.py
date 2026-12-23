@@ -27,7 +27,9 @@ from .spec import (
     MODE_MICROWAVE,
     MODE_RECIPE,
     MODE_ROAST,
-    TIME_MAX_SECONDS,
+    STATUS_BUSY,
+    STATUS_PAUSED,
+        TIME_MAX_SECONDS,
     TIME_MIN_SECONDS,
     TIME_STEP_SECONDS,
 )
@@ -99,6 +101,11 @@ class ViomiNumber(ViomiEntity, NumberEntity):
             return False
 
         mode = self.coordinator.value("cook_mode")
+        if self.entity_description.key == "target_time":
+            status = self.coordinator.value("status")
+            if status in (STATUS_BUSY, STATUS_PAUSED):
+                return True
+
         if self.entity_description.key == "target_cooking_measure":
             recipe = get_recipe(self.coordinator.value("menu_order"))
             return mode == MODE_RECIPE and recipe is not None and (
