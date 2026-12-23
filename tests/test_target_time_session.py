@@ -8,6 +8,7 @@ from target_time_session import (  # noqa: E402
     TargetTimeSession,
     normalize_target_time,
     resolve_target_time,
+    should_reset_target_time,
     target_time_matches,
 )
 
@@ -108,3 +109,10 @@ def test_reset_pending_holds_default_against_stale_device_target_time() -> None:
 def test_resolved_target_time_uses_device_value_without_reset_pending() -> None:
     assert resolve_target_time(False, 45) == 45
     assert resolve_target_time(False, 90) == 90
+
+
+def test_reset_after_completed_or_door_open() -> None:
+    assert should_reset_target_time(3, 2)
+    assert should_reset_target_time(1, 1)
+    assert not should_reset_target_time(1, 2)
+    assert not should_reset_target_time(0, 2)
