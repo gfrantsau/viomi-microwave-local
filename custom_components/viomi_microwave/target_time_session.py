@@ -29,6 +29,23 @@ def normalize_target_time(value: int | float | None) -> int:
     return int(round(numeric))
 
 
+def target_time_matches(value: int | float | None, expected: int) -> bool:
+    """Return whether a raw device value exactly represents the expected time."""
+    if value is None or isinstance(value, bool):
+        return False
+
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return False
+
+    return (
+        math.isfinite(numeric)
+        and MIN_TARGET_TIME <= numeric <= MAX_TARGET_TIME
+        and int(round(numeric)) == expected
+    )
+
+
 @dataclass(slots=True)
 class TargetTimeSession:
     """Own target-time state across one cooking session."""
@@ -64,8 +81,7 @@ class TargetTimeSession:
         if self._pending_restore is None:
             return False
 
-        normalized = normalize_target_time(value)
-        if normalized != self._pending_restore:
+        if not target_time_matches(value, self._pending_restore):
             return False
 
         self._pending_restore = None
