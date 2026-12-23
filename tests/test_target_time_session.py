@@ -3,6 +3,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "custom_components" / "viomi_microwave"))
 
+from const import UPDATE_INTERVAL_SECONDS  # noqa: E402
+from spec import REQUIRED_PROPERTIES  # noqa: E402
 from target_time_session import (  # noqa: E402
     DEFAULT_TARGET_TIME,
     TargetTimeSession,
@@ -116,3 +118,9 @@ def test_reset_after_completed_or_door_open() -> None:
     assert should_reset_target_time(1, 1)
     assert not should_reset_target_time(1, 2)
     assert not should_reset_target_time(0, 2)
+
+
+def test_polling_contract_tracks_time_left_and_door_state() -> None:
+    assert UPDATE_INTERVAL_SECONDS <= 1
+    assert "left_time" in REQUIRED_PROPERTIES
+    assert "door_state" in REQUIRED_PROPERTIES
