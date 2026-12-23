@@ -15,7 +15,14 @@ from homeassistant.helpers.update_coordinator import (
 
 from .const import CONF_TOKEN, UPDATE_INTERVAL_SECONDS
 from .miot_core import ViomiMiotCore
-from .spec import ACTION_SPECS, PROPERTY_SPECS, REQUIRED_PROPERTIES
+from .spec import (
+    ACTION_SPECS,
+    PROPERTY_SPECS,
+    REQUIRED_PROPERTIES,
+    STATUS_COMPLETED,
+    STATUS_IDLE,
+)
+from .target_time_session import TargetTimeSession
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,6 +44,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ACTION_SPECS,
         )
         self._consecutive_failures = 0
+        self._target_time_session = TargetTimeSession()
 
         super().__init__(
             hass,
@@ -71,10 +79,40 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._consecutive_failures = 0
         data = dict(self.data or {})
         data.update(values)
+
+        if values.get("status") in (STATUS_IDLE, STATUS_COMPLETED):
+            await self._restore_target_time_session(data, finish=True)
+
         return data
 
     def value(self, name: str) -> Any:
         return self.data_or_none.get(name) if self.data_or_none else None
+
+    async def _restore_target_time_session(
+        self,
+        data: dict[str, Any] | None = None,
+        *,
+        finish: bool,
+    ) -> bool:
+        target_time = self._target_time_session.value
+        if target_time is None:
+            return False
+
+        try:
+            await self.core.async_set_property("target_time", target_time)
+        except (DeviceException, OSError, TimeoutError) as err:
+            _LOGGER.warning(
+                "Unable to restore Viomi Microwave target time to %s seconds: %s",
+                target_time,
+                err,
+            )
+            return False
+
+        if data is not None:
+            data["target_time"] = target_time
+        if finish:
+            self._target_time_session.clear()
+        return True
 
     async def async_set_property(self, name: str, value: Any) -> None:
         if name not in PROPERTY_SPECS:
@@ -91,5 +129,21 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if name not in ACTION_SPECS:
             raise ValueError(f"Unknown MIoT action: {name}")
 
+        if name == "start_cook":
+            self._target_time_session.begin(self.value("target_time"))
+            try:
+                await self.core.async_action(name, in_list)
+            except Exception:
+                self._target_time_session.clear()
+                raise
+            await self.async_request_refresh()
+            return
+
         await self.core.async_action(name, in_list)
+
+        if name == "pause":
+            await self._restore_target_time_session(finish=False)
+        elif name == "cancel_cooking":
+            await self._restore_target_time_session(finish=True)
+
         await self.async_request_refresh()
