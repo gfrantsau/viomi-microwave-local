@@ -143,14 +143,14 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ValueError(f"Unknown MIoT property: {name}")
 
         if name == "target_time" and self._target_time_migration_pending:
-                self._target_time_migration_pending = False
-                self.hass.config_entries.async_update_entry(
-                    self._entry,
-                    data={
-                        **self._entry.data,
-                        CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
-                    },
-                )
+            self._target_time_migration_pending = False
+            self.hass.config_entries.async_update_entry(
+                self._entry,
+                data={
+                    **self._entry.data,
+                    CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
+                },
+            )
 
         await self.core.async_set_property(name, value)
         await self.async_request_refresh()
