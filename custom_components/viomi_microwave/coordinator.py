@@ -13,7 +13,12 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailedUnreachable,
 )
 
-from .const import CONF_TOKEN, UPDATE_INTERVAL_SECONDS
+from .const import (
+    CONF_TARGET_TIME_MIGRATION,
+    CONF_TOKEN,
+    TARGET_TIME_STATE_VERSION,
+    UPDATE_INTERVAL_SECONDS,
+)
 from .miot_core import ViomiMiotCore
 from .spec import (
     ACTION_SPECS,
@@ -21,8 +26,13 @@ from .spec import (
     REQUIRED_PROPERTIES,
     STATUS_COMPLETED,
     STATUS_IDLE,
+    STATUS_PAUSED,
 )
-from .target_time_session import TargetTimeSession
+from .target_time_session import (
+    DEFAULT_TARGET_TIME,
+    TargetTimeSession,
+    normalize_target_time,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +46,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.host = entry.data[CONF_HOST]
         self.token = entry.data[CONF_TOKEN]
         self.unique_id = entry.unique_id or self.host
+        self._entry = entry
         self.core = ViomiMiotCore(
             hass,
             self.host,
@@ -45,6 +56,9 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._consecutive_failures = 0
         self._target_time_session = TargetTimeSession()
+        self._target_time_migration_pending = (
+            entry.data.get(CONF_TARGET_TIME_MIGRATION) != TARGET_TIME_STATE_VERSION
+        )
 
         super().__init__(
             hass,
@@ -79,20 +93,48 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._consecutive_failures = 0
         data = dict(self.data or {})
         data.update(values)
+        data["target_time"] = normalize_target_time(values.get("target_time"))
 
-        if values.get("status") in (STATUS_IDLE, STATUS_COMPLETED):
-            await self._restore_target_time_session(data, finish=True)
+        status = values.get("status")
+        if status in (STATUS_IDLE, STATUS_COMPLETED) and self._target_time_migration_pending:
+            await self._migrate_legacy_target_time(data)
+        elif status in (STATUS_PAUSED, STATUS_IDLE, STATUS_COMPLETED):
+            await self._restore_target_time_session(data)
 
         return data
 
     def value(self, name: str) -> Any:
         return self.data_or_none.get(name) if self.data_or_none else None
 
+    async def _migrate_legacy_target_time(self, data: dict[str, Any]) -> bool:
+        try:
+            await self.core.async_set_property("target_time", DEFAULT_TARGET_TIME)
+        except (DeviceException, OSError, TimeoutError) as err:
+            _LOGGER.warning(
+                "Unable to migrate Viomi Microwave target time to %s seconds: %s",
+                DEFAULT_TARGET_TIME,
+                err,
+            )
+            return False
+
+        data["target_time"] = DEFAULT_TARGET_TIME
+        self._target_time_migration_pending = False
+        self.hass.config_entries.async_update_entry(
+            self._entry,
+            data={
+                **self._entry.data,
+                CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
+            },
+        )
+        _LOGGER.debug(
+            "Migrated Viomi Microwave target time state to %s seconds",
+            DEFAULT_TARGET_TIME,
+        )
+        return True
+
     async def _restore_target_time_session(
         self,
         data: dict[str, Any] | None = None,
-        *,
-        finish: bool,
     ) -> bool:
         target_time = self._target_time_session.value
         if target_time is None:
@@ -110,8 +152,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if data is not None:
             data["target_time"] = target_time
-        if finish:
-            self._target_time_session.clear()
+        self._target_time_session.finish()
         return True
 
     async def async_set_property(self, name: str, value: Any) -> None:
@@ -130,8 +171,9 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ValueError(f"Unknown MIoT action: {name}")
 
         if name in ("start_cook", "resume_cook"):
-            self._target_time_session.begin(self.value("target_time"))
+            baseline = self._target_time_session.begin(self.value("target_time"))
             try:
+                await self.core.async_set_property("target_time", baseline)
                 await self.core.async_action(name, in_list)
             except Exception:
                 self._target_time_session.clear()
@@ -142,7 +184,6 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.core.async_action(name, in_list)
 
         if name in ("pause", "cancel_cooking"):
-            await self.async_request_refresh()
-            await self._restore_target_time_session(finish=True)
+            await self._restore_target_time_session()
 
         await self.async_request_refresh()

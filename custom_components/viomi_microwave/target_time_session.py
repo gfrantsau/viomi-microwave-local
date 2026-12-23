@@ -4,13 +4,30 @@ from dataclasses import dataclass
 import math
 
 
+DEFAULT_TARGET_TIME = 30
 MIN_TARGET_TIME = 10
 MAX_TARGET_TIME = 3600
 
 
+def normalize_target_time(value: int | float | None) -> int:
+    """Normalize a device target time to a valid integration value."""
+    if value is None or isinstance(value, bool):
+        return DEFAULT_TARGET_TIME
+
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return DEFAULT_TARGET_TIME
+
+    if not math.isfinite(numeric) or numeric < MIN_TARGET_TIME or numeric > MAX_TARGET_TIME:
+        return DEFAULT_TARGET_TIME
+
+    return int(round(numeric))
+
+
 @dataclass(slots=True)
 class TargetTimeSession:
-    """Store the target time that was active when a cooking session started."""
+    """Own the baseline target time for one cooking session."""
 
     _baseline: int | None = None
 
@@ -18,27 +35,18 @@ class TargetTimeSession:
     def value(self) -> int | None:
         return self._baseline
 
-    def begin(self, value: int | float | None) -> None:
-        if value is None:
-            self._baseline = None
-            return
+    @property
+    def active(self) -> bool:
+        return self._baseline is not None
 
-        try:
-            numeric = float(value)
-        except (TypeError, ValueError):
-            self._baseline = None
-            return
+    def begin(self, value: int | float | None) -> int:
+        self._baseline = normalize_target_time(value)
+        return self._baseline
 
-        if not math.isfinite(numeric):
-            self._baseline = None
-            return
-
-        normalized = int(round(numeric))
-        if not MIN_TARGET_TIME <= normalized <= MAX_TARGET_TIME:
-            self._baseline = None
-            return
-
-        self._baseline = normalized
+    def finish(self) -> int | None:
+        baseline = self._baseline
+        self._baseline = None
+        return baseline
 
     def clear(self) -> None:
         self._baseline = None
