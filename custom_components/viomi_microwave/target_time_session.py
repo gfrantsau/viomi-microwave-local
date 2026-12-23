@@ -29,6 +29,17 @@ def normalize_target_time(value: int | float | None) -> int:
     return int(round(numeric))
 
 
+def resolve_target_time(
+    reset_pending: bool,
+    device_target_time: int | float | None,
+) -> int:
+    """Resolve the integration target time after a cooking session reset."""
+    if reset_pending:
+        return DEFAULT_TARGET_TIME
+
+    return normalize_target_time(device_target_time)
+
+
 def target_time_matches(value: int | float | None, expected: int) -> bool:
     """Return whether a raw device value exactly represents the expected time."""
     if value is None or isinstance(value, bool):
