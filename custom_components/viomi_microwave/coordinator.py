@@ -177,10 +177,6 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if name == "cook_mode":
             default_target_time = DEFAULT_MODE_TARGET_TIMES.get(value)
             if default_target_time is not None:
-                await self.core.async_set_property(
-                    "target_time",
-                    default_target_time,
-                )
                 self._target_time_reset_pending = False
                 self._target_time_migration_pending = False
                 published["target_time"] = default_target_time
