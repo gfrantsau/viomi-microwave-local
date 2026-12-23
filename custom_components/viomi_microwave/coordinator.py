@@ -201,10 +201,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if name == "target_time":
             self._target_time_session.cancel_pending_restore()
-            if (
-                self._target_time_migration_pending
-                and target_time_matches(value, DEFAULT_TARGET_TIME)
-            ):
+            if self._target_time_migration_pending:
                 self._target_time_migration_pending = False
                 self.hass.config_entries.async_update_entry(
                     self._entry,
