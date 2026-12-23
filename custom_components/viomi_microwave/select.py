@@ -13,14 +13,11 @@ from .entity import ViomiEntity
 from .recipes import RECIPES
 from .spec import (
     HEAT_LEVEL_OPTIONS,
-    MODE_COMBO_1,
-    MODE_COMBO_2,
     MODE_DEFROST_TIME,
     MODE_DEFROST_WEIGHT,
     MODE_MICROWAVE,
     MODE_OPTIONS,
     MODE_RECIPE,
-    MODE_ROAST,
 )
 
 
@@ -44,7 +41,7 @@ DESCRIPTIONS = [
         translation_key="heat_level",
         options=list(HEAT_LEVEL_OPTIONS),
         value_map=HEAT_LEVEL_OPTIONS,
-        active_modes=(MODE_MICROWAVE, MODE_COMBO_1, MODE_COMBO_2),
+        active_modes=(MODE_MICROWAVE,),
     ),
     ViomiSelectDescription(
         key="menu_order",
