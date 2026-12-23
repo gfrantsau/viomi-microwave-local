@@ -124,3 +124,67 @@ def test_polling_contract_tracks_time_left_and_door_state() -> None:
     assert UPDATE_INTERVAL_SECONDS <= 1
     assert "left_time" in REQUIRED_PROPERTIES
     assert "door_state" in REQUIRED_PROPERTIES
+
+from pending_state import (  # noqa: E402
+    PendingPropertyState,
+    PENDING_WRITE_TIMEOUT_SECONDS,
+)
+from spec import (  # noqa: E402
+    DEFAULT_MODE_TARGET_TIME,
+    DEFAULT_MODE_TARGET_TIMES,
+    MODE_COMBO_1,
+    MODE_COMBO_2,
+    MODE_DEFROST_TIME,
+    MODE_MICROWAVE,
+    MODE_ROAST,
+)
+
+
+def test_pending_write_holds_stale_device_value() -> None:
+    pending = PendingPropertyState()
+    pending.set("target_time", 10, now=100.0)
+
+    assert pending.resolve({"target_time": 30}, now=100.5)["target_time"] == 10
+    assert pending.has_pending("target_time")
+
+
+def test_pending_write_clears_after_device_confirmation() -> None:
+    pending = PendingPropertyState()
+    pending.set("target_time", 10, now=100.0)
+
+    resolved = pending.resolve({"target_time": 10}, now=100.5)
+
+    assert resolved["target_time"] == 10
+    assert not pending.has_pending("target_time")
+
+
+def test_pending_write_expires_after_timeout() -> None:
+    pending = PendingPropertyState()
+    pending.set("target_time", 10, now=100.0)
+
+    resolved = pending.resolve(
+        {"target_time": 30},
+        now=100.0 + PENDING_WRITE_TIMEOUT_SECONDS,
+    )
+
+    assert resolved["target_time"] == 30
+    assert not pending.has_pending("target_time")
+
+
+def test_pending_write_can_be_replaced_before_confirmation() -> None:
+    pending = PendingPropertyState()
+    pending.set("target_time", 10, now=100.0)
+    pending.set("target_time", 20, now=101.0)
+
+    assert pending.resolve({"target_time": 30}, now=101.5)["target_time"] == 20
+
+
+def test_default_target_time_is_three_minutes_for_timed_programs() -> None:
+    assert DEFAULT_MODE_TARGET_TIME == 180
+    assert DEFAULT_MODE_TARGET_TIMES == {
+        MODE_ROAST: 180,
+        MODE_COMBO_1: 180,
+        MODE_COMBO_2: 180,
+        MODE_DEFROST_TIME: 180,
+    }
+    assert MODE_MICROWAVE not in DEFAULT_MODE_TARGET_TIMES
