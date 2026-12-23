@@ -32,6 +32,7 @@ from .target_time_session import (
     DEFAULT_TARGET_TIME,
     TargetTimeSession,
     normalize_target_time,
+    target_time_matches,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -96,8 +97,13 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["target_time"] = normalize_target_time(values.get("target_time"))
 
         status = values.get("status")
-        if status in (STATUS_IDLE, STATUS_COMPLETED) and self._target_time_migration_pending:
-            await self._migrate_legacy_target_time(data)
+        if (
+            status in (STATUS_IDLE, STATUS_COMPLETED)
+            and self._target_time_migration_pending
+        ):
+            await self._migrate_legacy_target_time(data, values.get("target_time"))
+        elif self._target_time_session.pending_restore is not None:
+            await self._maintain_pending_restore(data, values.get("target_time"))
         elif status in (STATUS_PAUSED, STATUS_IDLE, STATUS_COMPLETED):
             await self._restore_target_time_session(data)
 
@@ -106,58 +112,107 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def value(self, name: str) -> Any:
         return self.data_or_none.get(name) if self.data_or_none else None
 
-    async def _migrate_legacy_target_time(self, data: dict[str, Any]) -> bool:
+    async def _migrate_legacy_target_time(
+        self,
+        data: dict[str, Any],
+        raw_target_time: Any,
+    ) -> bool:
+        data["target_time"] = DEFAULT_TARGET_TIME
+
+        if target_time_matches(raw_target_time, DEFAULT_TARGET_TIME):
+            self._target_time_migration_pending = False
+            self.hass.config_entries.async_update_entry(
+                self._entry,
+                data={
+                    **self._entry.data,
+                    CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
+                },
+            )
+            return True
+
         try:
             await self.core.async_set_property("target_time", DEFAULT_TARGET_TIME)
         except (DeviceException, OSError, TimeoutError) as err:
-            _LOGGER.warning(
+            _LOGGER.debug(
                 "Unable to migrate Viomi Microwave target time to %s seconds: %s",
                 DEFAULT_TARGET_TIME,
                 err,
             )
             return False
 
-        data["target_time"] = DEFAULT_TARGET_TIME
-        self._target_time_migration_pending = False
-        self.hass.config_entries.async_update_entry(
-            self._entry,
-            data={
-                **self._entry.data,
-                CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
-            },
-        )
         _LOGGER.debug(
-            "Migrated Viomi Microwave target time state to %s seconds",
+            "Requested Viomi Microwave target time migration to %s seconds",
             DEFAULT_TARGET_TIME,
         )
-        return True
+        return False
 
-    async def _restore_target_time_session(
+    async def _maintain_pending_restore(
         self,
-        data: dict[str, Any] | None = None,
+        data: dict[str, Any],
+        raw_target_time: Any,
     ) -> bool:
-        target_time = self._target_time_session.value
+        target_time = self._target_time_session.pending_restore
         if target_time is None:
             return False
+
+        data["target_time"] = target_time
+        if target_time_matches(raw_target_time, target_time):
+            self._target_time_session.confirm_restore(raw_target_time)
+            return True
 
         try:
             await self.core.async_set_property("target_time", target_time)
         except (DeviceException, OSError, TimeoutError) as err:
-            _LOGGER.warning(
+            _LOGGER.debug(
                 "Unable to restore Viomi Microwave target time to %s seconds: %s",
                 target_time,
                 err,
             )
             return False
 
+        return False
+
+    async def _restore_target_time_session(
+        self,
+        data: dict[str, Any] | None = None,
+    ) -> bool:
+        target_time = self._target_time_session.request_restore()
+        if target_time is None:
+            return False
+
         if data is not None:
             data["target_time"] = target_time
-        self._target_time_session.finish()
+
+        try:
+            await self.core.async_set_property("target_time", target_time)
+        except (DeviceException, OSError, TimeoutError) as err:
+            _LOGGER.debug(
+                "Unable to restore Viomi Microwave target time to %s seconds: %s",
+                target_time,
+                err,
+            )
+            return False
+
         return True
 
     async def async_set_property(self, name: str, value: Any) -> None:
         if name not in PROPERTY_SPECS:
             raise ValueError(f"Unknown MIoT property: {name}")
+
+        if name == "target_time":
+            self._target_time_session.cancel_pending_restore()
+            if (
+                self._target_time_migration_pending
+                and target_time_matches(value, DEFAULT_TARGET_TIME)
+            ):
+                self._target_time_migration_pending = False
+                self.hass.config_entries.async_update_entry(
+                    self._entry,
+                    data={
+                        **self._entry.data,
+                        CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
+                    },
+                )
 
         await self.core.async_set_property(name, value)
         await self.async_request_refresh()
