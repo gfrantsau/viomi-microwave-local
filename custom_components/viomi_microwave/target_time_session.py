@@ -29,6 +29,11 @@ def normalize_target_time(value: int | float | None) -> int:
     return int(round(numeric))
 
 
+def should_reset_target_time(status: int | None, door_state: int | None) -> bool:
+    """Return whether the integration target time must reset to the default."""
+    return status == 3 or door_state == 1
+
+
 def resolve_target_time(
     reset_pending: bool,
     device_target_time: int | float | None,
