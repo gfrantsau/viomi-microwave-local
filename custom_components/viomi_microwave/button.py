@@ -57,7 +57,7 @@ class MicrowaveButton(ViomiEntity, ButtonEntity):
         if self._key == "resume_cook":
             return False
         if self._key == "cancel_cooking":
-            return status in (STATUS_BUSY, STATUS_PAUSED)
+            return True
 
         return True
 
