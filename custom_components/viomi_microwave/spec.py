@@ -71,8 +71,8 @@ DEFAULT_MODE_TARGET_TIMES: Final = {
 
 MODE_OPTIONS: Final = {
     "Quick Start": MODE_QUICK_START,
-    "Recipe": MODE_RECIPE,
     "Microwave": MODE_MICROWAVE,
+    "Recipe": MODE_RECIPE,
     "Roast": MODE_ROAST,
     "Combo 1": MODE_COMBO_1,
     "Combo 2": MODE_COMBO_2,
