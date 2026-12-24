@@ -58,6 +58,7 @@ MODE_COMBO_1: Final = 3
 MODE_COMBO_2: Final = 4
 MODE_DEFROST_TIME: Final = 5
 MODE_DEFROST_WEIGHT: Final = 6
+MODE_QUICK_START: Final = 7
 
 DEFAULT_MODE_TARGET_TIME: Final = 180
 
@@ -69,6 +70,7 @@ DEFAULT_MODE_TARGET_TIMES: Final = {
 }
 
 MODE_OPTIONS: Final = {
+    "Quick Start": MODE_QUICK_START,
     "Recipe": MODE_RECIPE,
     "Microwave": MODE_MICROWAVE,
     "Roast": MODE_ROAST,
