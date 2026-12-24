@@ -71,7 +71,7 @@ The former **Dough** program is exposed as **Pasta**, while keeping the device's
 | Button | Start cook, Cancel cooking, Pause, Resume cook, Extend cooking |
 | Event | Cooking finished |
 
-The controls are mode-aware: Quick Start is the default mode, its power is fixed at High, Target time is available only after Start or while paused, and Extend cooking adds 30 seconds to the running Quick Start timer without stopping the countdown. Other incompatible controls are hidden, recipe weight limits follow the selected auto program, and beverage quantity is limited to 1–3 cups.
+The controls are mode-aware: Quick Start is the default mode, its power is fixed at High, Cancel cooking switches the selected mode back to Quick Start, Target time is available only after Start or while paused, and Extend cooking adds 30 seconds to the running Quick Start timer without stopping the countdown. Other incompatible controls are hidden, recipe weight limits follow the selected auto program, and beverage quantity is limited to 1–3 cups.
 
 ## Requirements
 
