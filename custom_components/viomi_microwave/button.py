@@ -9,6 +9,7 @@ from .entity import ViomiEntity
 from .spec import (
     ACTION_SPECS,
     STATUS_BUSY,
+    STATUS_COMPLETED,
     STATUS_IDLE,
     STATUS_PAUSED,
 )
@@ -50,7 +51,7 @@ class MicrowaveButton(ViomiEntity, ButtonEntity):
 
         status = self.coordinator.value("status")
         if self._key == "start_cook":
-            return status == STATUS_IDLE
+            return status in (STATUS_IDLE, STATUS_PAUSED, STATUS_COMPLETED)
         if self._key == "pause":
             return status == STATUS_BUSY
         if self._key == "resume_cook":
@@ -61,7 +62,14 @@ class MicrowaveButton(ViomiEntity, ButtonEntity):
         return True
 
     async def async_press(self) -> None:
-        await self.coordinator.async_action(self._key)
+        action = self._key
+        if (
+            self._key == "start_cook"
+            and self.coordinator.is_quick_start()
+            and self.coordinator.value("status") == STATUS_PAUSED
+        ):
+            action = "resume_cook"
+        await self.coordinator.async_action(action)
 
 
 async def async_setup_entry(
