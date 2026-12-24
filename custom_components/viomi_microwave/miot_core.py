@@ -176,6 +176,22 @@ class ViomiMiotCore:
         if not items:
             raise DeviceException("MIoT property write returned no response")
 
+        if len(payload) == 1:
+            for item in items:
+                code = item.get("code")
+                if code is not None:
+                    if code in SUCCESS_CODES:
+                        return
+                    raise DeviceException(
+                        f"MIoT property write rejected (code={code}): {response}"
+                    )
+                if self._is_code_less_write_ack(payload[0], item):
+                    return
+
+            raise DeviceException(
+                f"MIoT property write was not acknowledged: {response}"
+            )
+
         pending = {
             (request["siid"], request["piid"]): request for request in payload
         }
