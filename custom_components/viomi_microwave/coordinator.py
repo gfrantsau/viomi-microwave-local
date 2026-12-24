@@ -179,6 +179,10 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if name not in PROPERTY_SPECS:
             raise ValueError(f"Unknown MIoT property: {name}")
 
+        if name == "cook_mode" and value == MODE_QUICK_START:
+            await self.async_action("cancel_cooking")
+            return
+
         if name == "target_time":
             self._target_time_reset_pending = False
 
