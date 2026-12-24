@@ -63,6 +63,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._consecutive_failures = 0
         self._pending_properties = PendingPropertyState()
         self._selected_cook_mode = MODE_QUICK_START
+        self._quick_start_after_cancel = False
         self._target_time_reset_pending = False
         self._target_time_migration_pending = (
             entry.data.get(CONF_TARGET_TIME_MIGRATION) != TARGET_TIME_STATE_VERSION
@@ -103,7 +104,10 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data.update(values)
 
         raw_cook_mode = values.get("cook_mode")
-        if raw_cook_mode != MODE_MICROWAVE:
+        if self._quick_start_after_cancel:
+            self._selected_cook_mode = MODE_QUICK_START
+            data["cook_mode"] = MODE_MICROWAVE
+        elif raw_cook_mode != MODE_MICROWAVE:
             self._selected_cook_mode = raw_cook_mode
         elif self._selected_cook_mode not in (MODE_QUICK_START, MODE_MICROWAVE):
             self._selected_cook_mode = MODE_MICROWAVE
@@ -181,6 +185,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         published = {name: value}
 
         if name == "cook_mode":
+            self._quick_start_after_cancel = False
             self._selected_cook_mode = value
 
         if name == "target_time" and self._target_time_migration_pending:
@@ -275,9 +280,12 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         await self.core.async_action(name, in_list)
         if name == "cancel_cooking":
+            self._quick_start_after_cancel = True
+            self._selected_cook_mode = MODE_QUICK_START
             self._target_time_reset_pending = True
             self._pending_properties.clear("target_time")
             data = dict(self.data or {})
+            data["cook_mode"] = MODE_MICROWAVE
             data["target_time"] = DEFAULT_TARGET_TIME
             self.async_set_updated_data(data)
         await self.async_request_refresh()
