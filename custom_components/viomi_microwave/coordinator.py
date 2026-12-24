@@ -198,32 +198,9 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 },
             )
 
-        if name == "cook_mode" and value == MODE_QUICK_START:
-            await self.core.async_set_properties(
-                {
-                    "cook_mode": MODE_MICROWAVE,
-                    "heat_level": 5,
-                    "target_time": DEFAULT_TARGET_TIME,
-                }
-            )
-            published = {
-                "cook_mode": MODE_MICROWAVE,
-                "heat_level": 5,
-                "target_time": DEFAULT_TARGET_TIME,
-            }
-            self._target_time_reset_pending = False
-            self._target_time_migration_pending = False
-            self.hass.config_entries.async_update_entry(
-                self._entry,
-                data={
-                    **self._entry.data,
-                    CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
-                },
-            )
-        else:
-            await self.core.async_set_property(name, value)
+        await self.core.async_set_property(name, value)
 
-            if name == "cook_mode":
+        if name == "cook_mode":
                 default_target_time = DEFAULT_MODE_TARGET_TIMES.get(value)
                 if default_target_time is not None:
                     self._target_time_reset_pending = False
