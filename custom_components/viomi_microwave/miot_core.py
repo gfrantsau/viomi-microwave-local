@@ -153,15 +153,22 @@ class ViomiMiotCore:
             return False
         return True
 
-    def _set_sync(self, spec: MiotPropertySpec, value: Any) -> None:
-        payload = [
-            {
-                "did": spec.did,
-                "siid": spec.siid,
-                "piid": spec.piid,
-                "value": value,
-            }
-        ]
+    def _set_sync(self, values: Mapping[str, Any]) -> None:
+        payload = []
+        for name, value in values.items():
+            try:
+                spec = self.properties[name]
+            except KeyError as err:
+                raise ValueError(f"Unknown MIoT property: {name}") from err
+            payload.append(
+                {
+                    "did": spec.did,
+                    "siid": spec.siid,
+                    "piid": spec.piid,
+                    "value": value,
+                }
+            )
+
         response = self.device.send("set_properties", payload)
         _LOGGER.debug("set_properties %s -> %s", payload, response)
 
@@ -169,30 +176,48 @@ class ViomiMiotCore:
         if not items:
             raise DeviceException("MIoT property write returned no response")
 
+        pending = {
+            (request["siid"], request["piid"]): request for request in payload
+        }
+        acknowledged = set()
+
         for item in items:
+            key = (item.get("siid"), item.get("piid"))
+            request = pending.get(key)
+            if request is None:
+                continue
+
             code = item.get("code")
             if code is not None:
-                if code in SUCCESS_CODES:
-                    return
-                raise DeviceException(
-                    f"MIoT property write rejected (code={code}): {response}"
-                )
-            if self._is_code_less_write_ack(payload[0], item):
-                return
+                if code not in SUCCESS_CODES:
+                    raise DeviceException(
+                        "MIoT property write rejected "
+                        f"(siid={request['siid']}, piid={request['piid']}, "
+                        f"code={code}): {response}"
+                    )
+                acknowledged.add(key)
+                continue
 
-        raise DeviceException(f"MIoT property write was not acknowledged: {response}")
+            if self._is_code_less_write_ack(request, item):
+                acknowledged.add(key)
+
+        if acknowledged != set(pending):
+            missing = sorted(set(pending) - acknowledged)
+            raise DeviceException(
+                f"MIoT property write was not acknowledged for {missing}: {response}"
+            )
+
+    async def async_set_properties(self, values: Mapping[str, Any]) -> None:
+        """Set multiple configured MIoT properties in one request."""
+        if not values:
+            return
+
+        async with self._io_lock:
+            await self.hass.async_add_executor_job(self._set_sync, values)
 
     async def async_set_property(self, name: str, value: Any) -> None:
         """Set one configured MIoT property."""
-        try:
-            spec = self.properties[name]
-        except KeyError as err:
-            raise ValueError(f"Unknown MIoT property: {name}") from err
-
-        async with self._io_lock:
-            await self.hass.async_add_executor_job(
-                self._set_sync, spec, value
-            )
+        await self.async_set_properties({name: value})
 
     def _action_sync(
         self,
