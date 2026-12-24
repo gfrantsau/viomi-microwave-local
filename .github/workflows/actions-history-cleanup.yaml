@@ -1,0 +1,97 @@
+name: One-time Actions history cleanup
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/actions-history-cleanup.yaml
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Remove this temporary workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git rm .github/workflows/actions-history-cleanup.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Remove temporary Actions history cleanup workflow [skip ci]"
+          git push origin main
+
+      - name: Cancel other active workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100&status=in_progress"             --jq '.workflow_runs[].id' |
+            while IFS= read -r run_id; do
+              if [[ "$run_id" != "$CURRENT_RUN_ID" ]]; then
+                echo "Cancelling workflow run: $run_id"
+                gh api --method POST                   "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id/cancel" || true
+              fi
+            done
+
+      - name: Cancel other queued workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100&status=queued"             --jq '.workflow_runs[].id' |
+            while IFS= read -r run_id; do
+              if [[ "$run_id" != "$CURRENT_RUN_ID" ]]; then
+                echo "Cancelling queued workflow run: $run_id"
+                gh api --method POST                   "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id/cancel" || true
+              fi
+            done
+
+      - name: Delete all completed workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for attempt in 1 2 3 4 5; do
+            echo "Cleanup pass $attempt"
+
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100"               --jq '.workflow_runs[] | select(.status == "completed") | .id' |
+              while IFS= read -r run_id; do
+                echo "Deleting completed workflow run: $run_id"
+                gh api --method DELETE                   "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id" || true
+              done
+
+            sleep 2
+          done
+
+      - name: Delete all Actions artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100"             --jq '.artifacts[].id' |
+            while IFS= read -r artifact_id; do
+              echo "Deleting artifact: $artifact_id"
+              gh api --method DELETE                 "repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact_id" || true
+            done
