@@ -105,6 +105,8 @@ class ViomiNumber(ViomiEntity, NumberEntity):
         mode = self.coordinator.value("cook_mode")
         if self.entity_description.key == "target_time":
             status = self.coordinator.value("status")
+            if self.coordinator.is_quick_start():
+                return status in (STATUS_BUSY, STATUS_PAUSED)
             if status in (STATUS_BUSY, STATUS_PAUSED):
                 return True
 
