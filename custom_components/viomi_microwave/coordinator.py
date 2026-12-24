@@ -126,6 +126,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if (
             status in (STATUS_IDLE, STATUS_COMPLETED)
             and self._target_time_migration_pending
+            and not self._quick_start_after_cancel
         ):
             await self._migrate_legacy_target_time(data, values.get("target_time"))
 
