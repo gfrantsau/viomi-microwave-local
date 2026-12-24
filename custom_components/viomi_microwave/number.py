@@ -25,6 +25,7 @@ from .spec import (
     MODE_DEFROST_TIME,
     MODE_DEFROST_WEIGHT,
     MODE_MICROWAVE,
+    MODE_QUICK_START,
     MODE_RECIPE,
     MODE_ROAST,
     STATUS_BUSY,
@@ -48,6 +49,7 @@ DESCRIPTIONS = [
         native_max_value=TIME_MAX_SECONDS,
         native_step=TIME_STEP_SECONDS,
         active_modes=(
+            MODE_QUICK_START,
             MODE_MICROWAVE,
             MODE_ROAST,
             MODE_COMBO_1,
