@@ -24,10 +24,14 @@ from .pending_state import PendingPropertyState
 from .spec import (
     ACTION_SPECS,
     DEFAULT_MODE_TARGET_TIMES,
+    MODE_MICROWAVE,
+    MODE_QUICK_START,
     PROPERTY_SPECS,
     REQUIRED_PROPERTIES,
+    STATUS_BUSY,
     STATUS_COMPLETED,
     STATUS_IDLE,
+    TIME_MAX_SECONDS,
 )
 from .target_time_session import (
     DEFAULT_TARGET_TIME,
@@ -58,6 +62,7 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._consecutive_failures = 0
         self._pending_properties = PendingPropertyState()
+        self._selected_cook_mode = MODE_QUICK_START
         self._target_time_reset_pending = False
         self._target_time_migration_pending = (
             entry.data.get(CONF_TARGET_TIME_MIGRATION) != TARGET_TIME_STATE_VERSION
@@ -97,6 +102,12 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data = dict(self.data or {})
         data.update(values)
 
+        raw_cook_mode = values.get("cook_mode")
+        if raw_cook_mode != MODE_MICROWAVE:
+            self._selected_cook_mode = raw_cook_mode
+        elif self._selected_cook_mode not in (MODE_QUICK_START, MODE_MICROWAVE):
+            self._selected_cook_mode = MODE_MICROWAVE
+
         status = values.get("status")
         door_state = values.get("door_state")
 
@@ -118,6 +129,13 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def value(self, name: str) -> Any:
         return self.data_or_none.get(name) if self.data_or_none else None
+
+    def cook_mode_option(self) -> int | None:
+        """Return the user-facing cook mode selection."""
+        return self._selected_cook_mode
+
+    def is_quick_start(self) -> bool:
+        return self._selected_cook_mode == MODE_QUICK_START
 
     async def _migrate_legacy_target_time(
         self,
@@ -162,6 +180,9 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         published = {name: value}
 
+        if name == "cook_mode":
+            self._selected_cook_mode = value
+
         if name == "target_time" and self._target_time_migration_pending:
             self._target_time_migration_pending = False
             self.hass.config_entries.async_update_entry(
@@ -172,27 +193,75 @@ class ViomiMicrowaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 },
             )
 
-        await self.core.async_set_property(name, value)
+        if name == "cook_mode" and value == MODE_QUICK_START:
+            await self.core.async_set_properties(
+                {
+                    "cook_mode": MODE_MICROWAVE,
+                    "heat_level": 5,
+                    "target_time": DEFAULT_TARGET_TIME,
+                }
+            )
+            published = {
+                "cook_mode": MODE_MICROWAVE,
+                "heat_level": 5,
+                "target_time": DEFAULT_TARGET_TIME,
+            }
+            self._target_time_reset_pending = False
+            self._target_time_migration_pending = False
+            self.hass.config_entries.async_update_entry(
+                self._entry,
+                data={
+                    **self._entry.data,
+                    CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
+                },
+            )
+        else:
+            await self.core.async_set_property(name, value)
 
-        if name == "cook_mode":
-            default_target_time = DEFAULT_MODE_TARGET_TIMES.get(value)
-            if default_target_time is not None:
-                self._target_time_reset_pending = False
-                self._target_time_migration_pending = False
-                published["target_time"] = default_target_time
-                self.hass.config_entries.async_update_entry(
-                    self._entry,
-                    data={
-                        **self._entry.data,
-                        CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
-                    },
-                )
+            if name == "cook_mode":
+                default_target_time = DEFAULT_MODE_TARGET_TIMES.get(value)
+                if default_target_time is not None:
+                    self._target_time_reset_pending = False
+                    self._target_time_migration_pending = False
+                    published["target_time"] = default_target_time
+                    self.hass.config_entries.async_update_entry(
+                        self._entry,
+                        data={
+                            **self._entry.data,
+                            CONF_TARGET_TIME_MIGRATION: TARGET_TIME_STATE_VERSION,
+                        },
+                    )
 
         for property_name, property_value in published.items():
             self._pending_properties.set(property_name, property_value)
 
         data = dict(self.data or {})
         data.update(published)
+        self.async_set_updated_data(data)
+        await self.async_request_refresh()
+
+    async def async_extend_cooking(self) -> None:
+        if not self.is_quick_start():
+            raise ValueError("Extend cooking is only available in Quick Start")
+
+        if self.value("status") != STATUS_BUSY:
+            raise ValueError("Extend cooking is only available while cooking")
+
+        target_time = self.value("target_time")
+        if target_time is None:
+            raise ValueError("Target time is unavailable")
+
+        current_target = int(target_time)
+        new_target_time = min(current_target + 30, TIME_MAX_SECONDS)
+        if new_target_time == current_target:
+            return
+
+        await self.core.async_set_property("target_time", new_target_time)
+        self._target_time_reset_pending = False
+        self._pending_properties.set("target_time", new_target_time)
+
+        data = dict(self.data or {})
+        data["target_time"] = new_target_time
         self.async_set_updated_data(data)
         await self.async_request_refresh()
 
