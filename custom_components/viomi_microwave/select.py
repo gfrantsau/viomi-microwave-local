@@ -17,6 +17,7 @@ from .spec import (
     MODE_DEFROST_WEIGHT,
     MODE_MICROWAVE,
     MODE_OPTIONS,
+    MODE_QUICK_START,
     MODE_RECIPE,
 )
 
@@ -78,15 +79,29 @@ class ViomiSelect(ViomiEntity, SelectEntity):
         if not super().available:
             return False
 
+        if (
+            self.entity_description.key == "heat_level"
+            and self.coordinator.is_quick_start()
+        ):
+            return False
+
         active_modes = self.entity_description.active_modes
         if active_modes is None:
+            return True
+
+        if self.entity_description.key == "cook_mode":
             return True
 
         return self.coordinator.value("cook_mode") in active_modes
 
     @property
     def current_option(self) -> str | None:
-        value = self.coordinator.value(self.entity_description.key)
+        if self.entity_description.key == "cook_mode":
+            value = self.coordinator.cook_mode_option()
+        elif self.entity_description.key == "heat_level" and self.coordinator.is_quick_start():
+            value = 5
+        else:
+            value = self.coordinator.value(self.entity_description.key)
         return next(
             (
                 option
@@ -100,6 +115,9 @@ class ViomiSelect(ViomiEntity, SelectEntity):
         description = self.entity_description
         if option not in description.value_map:
             raise ServiceValidationError(f"Unsupported option: {option}")
+
+        if description.key == "heat_level" and self.coordinator.is_quick_start():
+            raise ServiceValidationError("Power level cannot be changed in Quick Start")
 
         active_modes = description.active_modes
         if active_modes is not None:
