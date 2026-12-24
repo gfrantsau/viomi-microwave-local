@@ -37,7 +37,7 @@ The integration mirrors the device's MIoT controls and applies the tighter range
 
 | Mode | Controls |
 | --- | --- |
-| Quick Start | Default mode; High power fixed; Start, Pause, Stop, Target time (only while running or paused), Extend cooking (+30 s while running) |
+| Quick Start | Default mode; selecting it invokes Cancel cooking; High power fixed; Start, Pause, Stop, Target time (only while running or paused), Extend cooking (+30 s while running) |
 | Microwave | Power: 5 levels; time: 10–3600 s, 1 s step |
 | Defrost by weight | Weight: 100–1500 g, 100 g step |
 | Defrost by time | Time: 10–3600 s, 1 s step |
