@@ -62,6 +62,9 @@
       }
     },
     "button": {
+      "extend_cooking": {
+        "name": "Extend cooking"
+      },
       "start_cook": {
         "name": "Start cook"
       },
