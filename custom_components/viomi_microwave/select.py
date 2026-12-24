@@ -119,6 +119,10 @@ class ViomiSelect(ViomiEntity, SelectEntity):
         if description.key == "heat_level" and self.coordinator.is_quick_start():
             raise ServiceValidationError("Power level cannot be changed in Quick Start")
 
+        if description.key == "cook_mode" and description.value_map[option] == MODE_QUICK_START:
+            await self.coordinator.async_action("cancel_cooking")
+            return
+
         active_modes = description.active_modes
         if active_modes is not None:
             mode = self.coordinator.value("cook_mode")
