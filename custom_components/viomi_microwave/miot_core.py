@@ -14,6 +14,7 @@ _LOGGER = logging.getLogger(__name__)
 
 MAX_PROPERTIES_PER_REQUEST = 5
 SUCCESS_CODES = frozenset({0, 1})
+MALFORMED_RESPONSE_ERROR = "byte indices must be integers or slices, not"
 
 
 class ViomiMiotCore:
@@ -79,12 +80,23 @@ class ViomiMiotCore:
 
         return result
 
+    def _send(self, command: str, parameters: Any | None = None) -> Any:
+        """Send one miIO command and normalize malformed device responses."""
+        try:
+            return self.device.send(command, parameters)
+        except TypeError as err:
+            if MALFORMED_RESPONSE_ERROR in str(err) and "str" in str(err):
+                raise DeviceException(
+                    f"MiIO returned a malformed response: {err}"
+                ) from err
+            raise
+
     def _read_batch_sync(self, batch: list[MiotPropertySpec]) -> dict[str, Any]:
         payload = [
             {"did": spec.did, "siid": spec.siid, "piid": spec.piid}
             for spec in batch
         ]
-        response = self.device.send("get_properties", payload)
+        response = self._send("get_properties", payload)
         _LOGGER.debug("get_properties %s -> %s", payload, response)
         return self._parse_read_response(response, batch)
 
@@ -169,7 +181,7 @@ class ViomiMiotCore:
                 }
             )
 
-        response = self.device.send("set_properties", payload)
+        response = self._send("set_properties", payload)
         _LOGGER.debug("set_properties %s -> %s", payload, response)
 
         items = self._result_items(response)
@@ -246,7 +258,7 @@ class ViomiMiotCore:
             "aiid": spec.aiid,
             "in": in_list,
         }
-        response = self.device.send("action", payload)
+        response = self._send("action", payload)
         _LOGGER.debug("action %s.%s -> %s", spec.siid, spec.aiid, response)
 
         items = self._result_items(response)
